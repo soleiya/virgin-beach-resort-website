@@ -189,8 +189,14 @@
   var folio = {}, folioAt = 0, recon = null;
   function fol(r) { return r && isVilla(r) && r.cb_reservation_id ? folio[r.cb_reservation_id] : null; }
   function done(r) { return String(r.check_out || r.check_in || "").slice(0, 10) <= todayStr(); }
-  function totalOf(r) { var f = fol(r); return f && num(f.charges) > 0 && done(r) ? num(f.charges) : num(r.total_amount); }
-  function paidOf(r) { var f = fol(r); return Math.max(num(r.amount_paid), f ? num(f.paid) : 0); }
+  // Cloudbeds-owned stays: Cloudbeds' own reservation total (mirrored). Website stays pushed to Cloudbeds:
+  // once finished, the posted folio (adds on-site extras). Paid: the most any source has recorded.
+  function cbi(r) { return r && r.cb_info && typeof r.cb_info === "object" ? r.cb_info : {}; }
+  function totalOf(r) {
+    if (r && r.cb_owned) return num(cbi(r).total) || num(r.total_amount);
+    var f = fol(r); return f && num(f.charges) > num(r.total_amount) * 0.5 && done(r) ? num(f.charges) : num(r.total_amount);
+  }
+  function paidOf(r) { var f = fol(r); return Math.max(num(r.amount_paid), num(cbi(r).paid), f ? num(f.paid) : 0); }
   function balanceOf(r) { return Math.max(0, totalOf(r) - paidOf(r)); }
   function loadFolio() {
     var want = {};
