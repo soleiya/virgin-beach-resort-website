@@ -280,6 +280,21 @@
   .now-tile .meter u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--gold-hi); z-index: 3; }
   td .sub { display: block; font-size: .72rem; color: var(--ink-mute); font-weight: 600; }
   td.pos { color: var(--lagoon-hi); }
+  /* v96: market segments */
+  .ms-c1 { background: #338ced; } .ms-c2 { background: #e76624; } .ms-c3 { background: #00a888; } .ms-c4 { background: #d28e05; }
+  .ms-c5 { background: #e24d8b; } .ms-c6 { background: #9887ef; } .ms-c0 { background: #6f6a5e; }
+  .ms-tbl td:first-child, .ms-tbl th:first-child { text-align: left; }
+  .ms-tbl td:first-child { font-weight: 700; }
+  .ms-tbl td:first-child .sw { margin-right: 9px; vertical-align: -1px; }
+  .ms-tbl .car { margin-left: 8px; }
+  .ms-tbl tr.ms-src td { font-size: .78rem; color: var(--ink-mute); padding-top: 6px; padding-bottom: 6px; }
+  .ms-tbl tr.ms-src td:first-child { font-weight: 600; padding-left: 33px; }
+  .ms-tbl tr.ms-seg { cursor: pointer; }
+  .ms-tbl tr.ms-seg:hover td { background: rgba(238,231,214,.03); }
+  .ms-tbl .car { font-size: .7rem; color: var(--ink-mute); }
+  .ms-legend { margin-top: 12px; }
+  .ms-dt { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; } .ms-dt[hidden], #msPanel[hidden] { display: none; }
+  @media (max-width: 980px) { .ms-dt { grid-template-columns: 1fr; } }
   /* v92: property switch (Virgin Beach Resort / Z Hostel) */
   .prop-seg { display: none; }
   .prop-seg.ready { display: inline-flex; }
@@ -439,6 +454,34 @@
         <p class="lead">Cloudbeds (casitas) + day-trip bookings, checked against what accounting reported.</p>
         <div class="recon" id="recon"></div>
         <p class="basis-note" id="reconNote"></p>
+      </div>
+    </section>
+
+
+    <section class="block panel reveal" id="msPanel" hidden>
+      <div class="chart-head">
+        <div><h3>Market segments · casitas</h3><p class="lead" id="msLead"></p></div>
+        <div class="legend ms-legend" id="msLegend"></div>
+      </div>
+      <div class="mx-stats" id="msStats"></div>
+      <div class="mix" id="msBar"></div>
+      <div class="mx-notes" id="msNotes" style="margin:4px 0 18px"></div>
+      <div class="chart-head" style="margin-top:8px"><div><h3>Segment mix by month</h3><p class="lead">Share of each month&rsquo;s casita revenue (rooms + meals &amp; extras). Hover a month for the figures.</p></div></div>
+      <div class="scroll-x"><div class="chart" id="chartSeg"></div></div>
+      <div class="chart-head" style="margin-top:22px"><div><h3>Segment scorecard</h3><p class="lead">Tap a segment to see its Cloudbeds sources. ADR = room revenue per room night; lead time = days between booking and arrival; cancellations by arrival date.</p></div></div>
+      <div class="scroll-x"><table class="ms-tbl" id="msTbl"></table></div>
+    </section>
+
+    <section class="block ms-dt" id="msDtWrap" hidden>
+      <div class="panel reveal">
+        <h3>Day trips · by package</h3>
+        <p class="lead" id="msDtLead"></p>
+        <div class="hbars" id="msDtType"></div>
+      </div>
+      <div class="panel reveal">
+        <h3>Day trips · by booking channel</h3>
+        <p class="lead">Bookings imported from the old reservations sheet don&rsquo;t record a channel.</p>
+        <div class="hbars" id="msDtChan"></div>
       </div>
     </section>
 
@@ -793,6 +836,7 @@
 
     renderDaytrips(R, X);
     renderMax(R, X);
+    try { renderSegments(R); } catch (e) { console.error("segments", e); }   // v96
 
     /* table */
     $("tableLead").textContent = basis === "blend" ? "Actual = accounting’s figure where reported, otherwise live. Variance is actual minus target." : "Actual = live system figure. Variance is actual minus target.";
@@ -949,6 +993,118 @@
       `<div><b>Best capture: ${best.m} at ${pct(capOf(best))}</b> of max, with ${pct(best.rooms_sold / Math.max(1, best.capacity))} occupancy.</div>` +
       `<div><b>${low.map((m) => m.m).join(" and ")} left ${M(lowUnsold)} unsold</b>, the most of any months (${low.map((m) => pct(capOf(m), 0)).join(" and ")} captured). That is the clearest room to grow.</div>` +
       (nxt ? `<div><b>${nxt.m} is ${pct((nxt.casAct + nxt.casFc) / net(nxt.max_gross), 0)} booked</b> so far (${M(nxt.casAct + nxt.casFc)} of ${M(net(nxt.max_gross))}), with ${M(net(nxt.blocked_gross))} blocked or held and ${M(Math.max(0, net(nxt.max_gross - nxt.blocked_gross) - nxt.casAct - nxt.casFc))} open to sell.</div>` : "");
+  }
+
+
+  /* ---------- v96: market segments ---------- */
+  const SEG_COLOR = { "Website (direct)": 1, "OTAs": 2, "Corporate": 3, "Reservations office": 4, "Weddings & events": 5, "Returning guests": 6 };
+  const segSlot = (n) => SEG_COLOR[n] || 0;
+  const segHex = ["#6f6a5e", "#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#9887ef"];
+  const escH = (t) => String(t == null ? "" : t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  function renderSegments(R) {
+    const S = R.segments, ok = S && S.casitas && (S.casitas.segments || []).length;
+    $("msPanel").hidden = !ok; $("msDtWrap").hidden = !(S && S.daytrips && S.daytrips.bookings);
+    if (!ok) return;
+    const segs = S.casitas.segments.filter((g) => g.revenue > 0 || g.room_nights > 0);
+    const tot = S.casitas.total_revenue || 1, rn = S.casitas.total_room_nights || 1;
+    const big = segs.filter((g) => segSlot(g.segment));
+    const rest = segs.filter((g) => !segSlot(g.segment));
+    const restRev = sum(rest, (g) => g.revenue);
+    const groups = [...big.map((g) => [segSlot(g.segment), g.segment, g.revenue])];
+    if (restRev > 0) groups.push([0, "All other (" + rest.map((g) => g.segment).join(", ") + ")", restRev]);
+    const audited = S.audited_through ? new Date(S.audited_through + "T00:00:00Z").toLocaleDateString("en-PH", { month: "short", day: "numeric", timeZone: "UTC" }) : null;
+    $("msLead").textContent = `${R.year}, all casita nights: Cloudbeds folios through the last night audit${audited ? " (" + audited + ")" : ""}, then what is on the books (room charges only until a night is audited). Segments come from each reservation's source in Cloudbeds.`;
+    $("msLegend").innerHTML = groups.map(([c, n]) => `<span><i class="sw ms-c${c}"></i>${escH(c ? n : "All other")}</span>`).join("");
+    $("msBar").innerHTML = groups.map(([c, n, v]) => `<i class="ms-c${c}" data-g="${v / tot}" title="${escH(n)}: ${M(v)} (${pct(v / tot, 0)})"></i>`).join("");
+    setTimeout(() => document.querySelectorAll("#msBar i").forEach((i) => { i.style.flexGrow = i.dataset.g; }), firstRender ? 400 : 0);
+
+    const top = segs[0];
+    const direct = segs.filter((g) => /Website|Reservations office|Walk-in|Returning/.test(g.segment));
+    const directRev = sum(direct, (g) => g.revenue);
+    const ota = segs.find((g) => g.segment === "OTAs");
+    const groupsB2B = segs.filter((g) => /Corporate|Weddings|Expos|Partners/.test(g.segment));
+    const paying = segs.filter((g) => g.segment !== "House use" && g.room_nights >= 20 && g.adr);
+    const hiAdr = paying.reduce((a, b) => (b.adr > a.adr ? b : a), paying[0] || top);
+    const loAdr = paying.reduce((a, b) => (b.adr < a.adr ? b : a), paying[0] || top);
+    const stat = (k, v, s2) => `<div class="mx-stat"><div class="k">${k}</div><div class="v num">${v}</div><div class="s">${s2}</div></div>`;
+    $("msStats").innerHTML =
+      stat("Largest segment", escH(top.segment), `${M(top.revenue)} · ${pct(top.revenue / tot, 0)} of casita revenue`) +
+      stat("Direct (own channels)", pct(directRev / tot, 0), `Website, reservations office, walk-ins and returning guests · ${M(directRev)}`) +
+      stat("OTAs", ota ? pct(ota.revenue / tot, 0) : "0%", ota ? `${M(ota.revenue)} · ${ota.room_nights.toLocaleString("en-PH")} room nights, before commission` : "No OTA stays") +
+      stat("Groups & B2B", pct(sum(groupsB2B, (g) => g.revenue) / tot, 0), `Corporate, weddings & events, expos, partners · ${M(sum(groupsB2B, (g) => g.revenue))}`);
+
+    const cxHi = segs.filter((g) => g.cancel_rate != null && g.arrivals + g.cancelled >= 15).sort((a, b) => b.cancel_rate - a.cancel_rate)[0];
+    const leadHi = segs.filter((g) => g.segment !== "House use" && g.avg_lead != null && g.arrivals >= 15).sort((a, b) => b.avg_lead - a.avg_lead)[0];
+    const leadLo = segs.filter((g) => g.segment !== "House use" && g.avg_lead != null && g.arrivals >= 15).sort((a, b) => a.avg_lead - b.avg_lead)[0];
+    $("msNotes").innerHTML =
+      (hiAdr && loAdr && hiAdr !== loAdr ? `<div><b>${escH(hiAdr.segment)} pays the most per night</b> (ADR ${peso(hiAdr.adr, 0)}); <b>${escH(loAdr.segment)} the least</b> (${peso(loAdr.adr, 0)}), so growing it adds nights more than rate.</div>` : "") +
+      (leadHi && leadLo ? `<div><b>${escH(leadHi.segment)} books furthest ahead</b> (${leadHi.avg_lead} days on average); <b>${escH(leadLo.segment)} the latest</b> (${leadLo.avg_lead} days) &mdash; the segment to target with short-notice offers.</div>` : "") +
+      (cxHi ? `<div><b>${escH(cxHi.segment)} cancels most</b>: ${cxHi.cancel_rate}% of arrivals in ${R.year}${cxHi.segment === "Website (direct)" ? ", largely website holds that were never paid and lapsed" : ""}.</div>` : "");
+
+    /* monthly 100% stacked bars */
+    const host = $("chartSeg"); host.innerHTML = "";
+    const months = (S.months || []).filter((m) => m.month.slice(0, 4) === String(R.year));
+    if (months.length) {
+      const W = 1100, H = 260, P = { l: 44, r: 12, t: 12, b: 34 }, iw = W - P.l - P.r, ih = H - P.t - P.b, bw = iw / 12, base = P.t + ih;
+      const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Casita revenue mix by market segment, by month" }, host);
+      for (let v = 0; v <= 1; v += 0.25) {
+        el("line", { x1: P.l, x2: W - P.r, y1: base - v * ih, y2: base - v * ih, class: v ? "gridline" : "base" }, svg);
+        const t = el("text", { x: P.l - 8, y: base - v * ih + 4, "text-anchor": "end" }, svg); t.textContent = (v * 100) + "%";
+      }
+      const tip = tipFor(host);
+      const order = [1, 2, 3, 4, 5, 6, 0];
+      months.forEach((m) => {
+        const i = Number(m.month.slice(5, 7)) - 1, cx = P.l + bw * i + bw / 2, w = Math.min(46, bw * 0.56), x0 = cx - w / 2;
+        const by = {}; let mt = 0;
+        Object.entries(m.segments || {}).forEach(([n, v]) => { const c = segSlot(n), r = Math.max(0, Number(v.revenue) || 0); by[c] = (by[c] || 0) + r; mt += r; });
+        const g = el("g", {}, svg);
+        if (mt > 0) {
+          let acc = 0;
+          order.forEach((c) => {
+            const v = by[c] || 0; if (!v) return;
+            const h = v / mt * ih, top = base - acc - h;
+            el("rect", { x: x0, y: top + 1, width: w, height: Math.max(0, h - 2), rx: 2, fill: segHex[c] }, g);
+            acc += h;
+          });
+        }
+        const lbl = el("text", { x: cx, y: H - 12, "text-anchor": "middle" }, g); lbl.textContent = NAMES[i].slice(0, 3);
+        const hit = el("rect", { x: P.l + bw * i, y: P.t, width: bw, height: ih, fill: "transparent" }, g);
+        const rows = Object.entries(m.segments || {}).sort((a, b) => b[1].revenue - a[1].revenue)
+          .map(([n, v]) => `<div class="r"><span><i class="sw ms-c${segSlot(n)}" style="width:9px;height:9px;margin-right:6px"></i>${escH(n)}</span><b>${M(v.revenue)} · ${mt ? pct(v.revenue / mt, 0) : "—"}</b></div>`).join("");
+        const show = () => { const sx = host.getBoundingClientRect().width / W; tip.show(`<div class="t">${NAMES[i]} ${R.year} · ${M(mt)}</div>${rows}`, cx * sx, P.t * sx + 10); };
+        hit.addEventListener("mouseenter", show); hit.addEventListener("click", show); hit.addEventListener("mouseleave", () => tip.hide());
+      });
+    }
+
+    /* scorecard */
+    const f0 = (v) => (v == null ? "—" : Number(v).toLocaleString("en-PH"));
+    const head = `<thead><tr><th>Segment</th><th>Revenue</th><th>Share</th><th>Room nights</th><th>ADR</th><th>Per night, all-in</th><th>Guests / room</th><th>Avg stay</th><th>Lead time</th><th>Cancelled</th></tr></thead>`;
+    const body = segs.map((g, k) => `<tr class="ms-seg" data-k="${k}"><td><i class="sw ms-c${segSlot(g.segment)}"></i>${escH(g.segment)}<span class="car">▸</span></td>` +
+      `<td class="num">${M(g.revenue)}</td><td class="num">${pct(g.revenue / tot, 1)}</td><td class="num">${f0(g.room_nights)}<span class="sub">${pct(g.room_nights / rn, 0)} of nights</span></td>` +
+      `<td class="num">${g.adr != null ? peso(g.adr, 0) : "—"}</td><td class="num">${g.rev_per_night != null ? peso(g.rev_per_night, 0) : "—"}</td><td class="num">${g.party != null ? g.party : "—"}</td>` +
+      `<td class="num">${g.avg_los != null ? g.avg_los + " n" : "—"}</td><td class="num">${g.avg_lead != null ? g.avg_lead + " d" : "—"}</td>` +
+      `<td class="num">${g.cancel_rate != null ? g.cancel_rate + "%" : "—"}<span class="sub">${g.cancelled} of ${g.arrivals + g.cancelled}</span></td></tr>` +
+      (g.sources || []).map((s2) => `<tr class="ms-src" data-p="${k}" hidden><td>${escH(s2.source)}</td><td class="num">${M(s2.revenue)}</td><td class="num">${pct(s2.revenue / tot, 1)}</td><td class="num">${f0(s2.room_nights)}</td><td class="num">${s2.adr != null ? peso(s2.adr, 0) : "—"}</td><td></td><td></td><td class="num">${s2.avg_los != null ? s2.avg_los + " n" : "—"}</td><td class="num">${s2.avg_lead != null ? s2.avg_lead + " d" : "—"}</td><td class="num">${f0(s2.cancelled)}</td></tr>`).join("")).join("");
+    const foot = `<tr><td><b>Total</b></td><td class="num"><b>${M(tot)}</b></td><td class="num">100%</td><td class="num"><b>${f0(rn)}</b></td><td class="num">${peso(sum(segs, (g) => g.room_rev) / rn, 0)}</td><td class="num">${peso(tot / rn, 0)}</td><td colspan="4"></td></tr>`;
+    $("msTbl").innerHTML = head + "<tbody>" + body + foot + "</tbody>";
+    $("msTbl").onclick = (e) => {
+      const tr = e.target.closest("tr.ms-seg"); if (!tr) return;
+      const k = tr.dataset.k, open = tr.classList.toggle("open");
+      tr.querySelector(".car").textContent = open ? "▾" : "▸";
+      document.querySelectorAll(`#msTbl tr.ms-src[data-p="${k}"]`).forEach((r) => { r.hidden = !open; });
+    };
+
+    /* day trips */
+    const D = S.daytrips;
+    if (D && D.bookings) {
+      $("msDtLead").textContent = `${R.year}: ${M(D.total_revenue)} from ${D.bookings.toLocaleString("en-PH")} bookings and ${D.guests.toLocaleString("en-PH")} guests (confirmed and completed).`;
+      const bars = (rows, extra) => {
+        const mx = Math.max(...rows.map((r) => r.revenue || 0), 1);
+        return rows.map((r) => `<div class="hbar" title="${escH(r.segment)}: ${peso(r.revenue, 0)} · ${r.bookings} bookings · ${r.guests} guests"><span>${escH(r.segment)}</span><div class="t"><i style="width:${Math.max(1, (r.revenue || 0) / mx * 100)}%;background:var(--lagoon)"></i></div><b>${M(r.revenue)} <small style="color:var(--ink-mute);font-weight:600">${pct((r.revenue || 0) / (D.total_revenue || 1), 0)}${extra(r)}</small></b></div>`).join("");
+      };
+      $("msDtType").innerHTML = bars(D.by_type || [], (r) => r.per_guest && r.guests >= 10 ? ` · ${peso(r.per_guest, 0)}/guest` : "");
+      $("msDtChan").innerHTML = bars(D.by_channel || [], (r) => ` · ${r.bookings} bkgs`);
+    }
   }
 
   /* ---------- chart helpers ---------- */

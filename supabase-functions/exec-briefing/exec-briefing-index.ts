@@ -16,6 +16,8 @@
 // booking-v89: also returns exec_fnb(year) as data.fnb (StoreHub F&B sales).
 // booking-v92: also returns exec_zhostel(year) as data.zhostel (Z Hostel snapshot,
 // shown under the page's "Z Hostel" switch — same link and PIN for Rommel).
+// booking-v96: also returns market_segments(Jan 1 – Dec 31 of year) as
+// data.segments (casita market segments + day-trip packages / channels).
 //
 // Secrets (Edge Functions → Secrets): EXEC_PIN (4 digits, set by the owner).
 // "Verify JWT" ON (the page sends the public anon key).
@@ -83,13 +85,15 @@ export async function handle(req: Request): Promise<Response> {
     if (!ok) return json(rec?.locked ? { error: "locked", retry_in: 900 } : { error: "wrong_pin" }, rec?.locked ? 429 : 401);
 
     // v89: F&B sales from StoreHub ride along as data.fnb; the page still works without them.
-    const [data, fnb, zhostel] = await Promise.all([
+    const [data, fnb, zhostel, segments] = await Promise.all([
       rpc("exec_briefing", { p_year: year }),
       rpc("exec_fnb", { p_year: year }).catch((e) => { console.error("exec_fnb", (e as Error).message); return null; }),
       rpc("exec_zhostel", { p_year: year }).catch((e) => { console.error("exec_zhostel", (e as Error).message); return null; }),
+      rpc("market_segments", { p_from: `${year}-01-01`, p_to: `${year}-12-31` }).catch((e) => { console.error("market_segments", (e as Error).message); return null; }),
     ]);
     if (data && fnb) data.fnb = fnb;
     if (data && zhostel) data.zhostel = zhostel;
+    if (data && segments) data.segments = segments;
     return json({ data });
   } catch (e) {
     console.error("exec-briefing", (e as Error).message);
