@@ -366,6 +366,7 @@
       <div class="eyebrow" id="helloEyebrow"></div>
       <h2 id="headline"></h2>
       <p id="subline"></p>
+      <p id="staleNote" class="basis-note" style="color:var(--gold-hi);margin-top:8px" hidden></p>
       <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px">
         <div class="seg" role="group" aria-label="Figures basis">
           <button data-basis="blend" class="on">Accounting + live</button>
@@ -686,7 +687,8 @@
     const ratio = sum(audited, (m) => m.casita_other) / Math.max(1, sum(audited, (m) => m.casita_room));
     // v89: F&B sales from StoreHub (net of VAT and service charge) — not in Cloudbeds nor in accounting's figure, so added on top
     const fnbRows = (R.fnb && R.fnb.months) || [];
-    const fnbOf = (y, mo) => { const r = fnbRows.find((f) => f.year === y && f.month === mo); return r ? Number(r.net) || 0 : 0; };
+    // v97: sales charged to a room are already in the Cloudbeds folio (casita other revenue), so F&B adds only the rest
+    const fnbOf = (y, mo) => { const r = fnbRows.find((f) => f.year === y && f.month === mo); return r ? (Number(r.net) || 0) - (Number(r.room_net) || 0) : 0; };
     const months = R.months.map((m) => {
       const i = m.month - 1;
       const fnb = fnbOf(R.year, m.month);
@@ -731,7 +733,17 @@
     $("live").title = `Cloudbeds synced ${hhmm(R.cloudbeds_synced_at)}${R.fnb && R.fnb.synced_at ? ` · StoreHub synced ${hhmm(R.fnb.synced_at)}` : ""} · night audit through ${R.audited_through} · refreshes every 5 minutes`;
     $("basisNote").innerHTML = basis === "blend"
       ? `${reported.length ? `<b>${reported[0].short}–${reported[reported.length - 1].short}</b>: as reported by accounting${R.fnb ? ", plus F&amp;B from StoreHub" : ""}. ` : ""}<b>After that</b>: live from Cloudbeds + day-trip bookings${R.fnb ? " + F&amp;B (StoreHub)" : ""}.`
-      : `<b>All months</b>: live from Cloudbeds (casitas) + day-trip bookings${R.fnb ? " + F&amp;B outlets (StoreHub)" : ""}.`;
+      : `<b>All months</b>: live from Cloudbeds (casitas) + day-trip bookings${R.fnb ? " + F&amp;B outlets (StoreHub; sales charged to a room are already in the Cloudbeds folios, so they are counted once, under casitas)" : ""}.`;
+
+    /* v97: say so when a source is behind */
+    {
+      const hrs = (iso) => iso ? (Date.now() - new Date(iso).getTime()) / 36e5 : Infinity;
+      const notes = [];
+      if (R.fnb && hrs(R.fnb.synced_at) > 36) notes.push(`StoreHub F&amp;B last synced ${new Date(R.fnb.synced_at).toLocaleDateString("en-PH", { month: "short", day: "numeric", timeZone: "Asia/Manila" })}, so recent F&amp;B sales are missing (the daily import needs StoreHub signed in on the office computer).`);
+      if (hrs(R.cloudbeds_synced_at) > 6) notes.push(`Cloudbeds last synced ${hhmm(R.cloudbeds_synced_at)}.`);
+      $("staleNote").innerHTML = notes.length ? "⚠ " + notes.join(" ") : "";
+      $("staleNote").hidden = !notes.length;
+    }
 
     /* hello */
     $("helloEyebrow").textContent = `FY ${Y} sales performance · ${throughLabel} closed${cur ? ` · ${cur.m} in progress` : ""}`;
@@ -817,7 +829,7 @@
     const room = sum(closed, (m) => m.casita_room), other = sum(closed, (m) => m.casita_other), dtS = sum(closed, (m) => m.daytrip), fnbS = sum(closed, (m) => m.fnb), tot = room + other + dtS + fnbS;
     $("mixLead").textContent = `${throughLabel} ${Y}, from Cloudbeds, day-trip bookings${R.fnb ? " and StoreHub F&B" : ""} (taxes and fees excluded).`;
     const mix = [["mix-room", "#2fa89e", "Casitas · rooms", room], ["mix-other", "#7fd3ca", "Casitas · meals, add-ons & extras", other], ["mix-dt", "#b88a3c", "Day trips", dtS]];
-    if (R.fnb) mix.push(["mix-fnb", "#d98c6a", "F&B outlets (StoreHub)", fnbS]);
+    if (R.fnb) mix.push(["mix-fnb", "#d98c6a", "F&B outlets (StoreHub, not charged to rooms)", fnbS]);
     $("mixBar").innerHTML = mix.map(([, c, n, v]) => `<i style="background:${c}" data-g="${v / tot}" title="${n}: ${M(v)} (${pct(v / tot, 0)})"></i>`).join("");
     setTimeout(() => document.querySelectorAll("#mixBar i").forEach((i) => { i.style.flexGrow = i.dataset.g; }), firstRender ? 400 : 0);
     $("mixRows").innerHTML = mix.map(([k, , n, v]) => `<div class="mix-row"><i class="sw ${k}"></i><span>${n}</span><b class="num">${M(v)}</b><span class="p num">${pct(v / tot, 0)}</span></div>`).join("") +
