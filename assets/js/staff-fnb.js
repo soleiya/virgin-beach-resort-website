@@ -60,6 +60,7 @@
         '<input type="date" id="fnbFrom" aria-label="From"><span>to</span><input type="date" id="fnbTo" aria-label="To">' +
         '<button type="button" class="acc-nav" data-step="1" aria-label="Next period">&rsaquo;</button></div>' +
     "</div>" +
+    '<p id="fnbStale" hidden style="margin:0 0 10px;padding:8px 12px;border-radius:8px;background:rgba(226,160,40,.15);border-left:3px solid #d28e05;font-size:.85rem"></p>' +
     '<div class="acc-tiles" id="fnbTiles"></div>' +
     '<div class="acc-tabs" role="tablist"><button type="button" data-t="days">By day</button><button type="button" data-t="stores">By outlet</button>' +
       '<button type="button" data-t="products">Products</button><button type="button" data-t="payments">Payment methods</button><button type="button" data-t="recent">Transactions</button></div>' +
@@ -121,10 +122,16 @@
       tile("Transactions", n0(sales), (num(T.returns) ? n0(T.returns) + " returns · " : "") + n0(T.cancelled) + " cancelled") +
       tile("Average sale", money(sales ? num(T.gross) / sales : 0), "gross per transaction") +
       tile("Items sold", n0(T.items), num(T.discount) ? "discounts " + money(T.discount) : "")) : "";
-    var foot = "Source: StoreHub POS (ntq.storehubhq.com), synced every 15 minutes" +
+    // v97: the import runs once a day from a signed-in StoreHub tab; say so when it's behind
+    var lastAt = R && R.synced_at ? new Date(R.synced_at).getTime() : 0;
+    var stale = R && (!lastAt || Date.now() - lastAt > 36 * 3600 * 1000);
+    $("fnbStale").hidden = !stale;
+    if (stale) $("fnbStale").textContent = "⚠ StoreHub sales were last imported " + (lastAt ? manila(R.synced_at) : "never") +
+      ", so recent days may be missing. The daily import needs StoreHub signed in (Remember Me ticked) in Chrome on the office computer.";
+    var foot = "Source: StoreHub POS (ntq.storehubhq.com), imported daily from the Backoffice reports" +
       (R && R.synced_at ? " · last data " + manila(R.synced_at) : "") +
       (R && R.last_pull && R.last_pull.at ? " · last check " + manila(R.last_pull.at) : "") +
-      ". Net = paid − VAT − service charge; cancelled sales excluded, returns subtracted. Dates are Manila time. Not included in Cloudbeds or the accounting figure.";
+      ". Net = paid − VAT − service charge; cancelled sales excluded, returns subtracted. Dates are Manila time (StoreHub's day runs 1:00 AM to 1:00 AM). Since July 2026, sales paid by “charge to room” are also posted to the guest's Cloudbeds folio, so /exec counts them once, under casitas.";
     $("fnbFoot").textContent = foot;
     if (err) { $("fnbBody").innerHTML = '<p class="acc-empty">Couldn’t load F&amp;B sales: ' + esc(err) + "</p>"; return; }
     if (!R) return;

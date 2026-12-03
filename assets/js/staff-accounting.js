@@ -8,6 +8,10 @@
 //                 discounts) by stay date, or collected per method by payment date
 // "By payment date" / "By stay date" switches what the period means. Every
 // tab exports to CSV (opens in Excel). Read-only: nothing here changes data.
+// v97: villa stays that live in Cloudbeds use Cloudbeds' own folio (cb_folio_totals):
+//   a finished stay's total = posted charges incl. taxes, collected = payments
+//   posted in Cloudbeds. The Revenue summary also shows the same period as /exec
+//   and Cloudbeds' Manager's Report count it (acct_reconcile).
 // Accounting accounts (ACCOUNTING_STAFF) open on this view and are view-only
 // everywhere — the database refuses their changes too (booking-v56).
 // =============================================================================
@@ -28,6 +32,7 @@
   function manilaDay(ts) { return ts ? new Date(ts).toLocaleDateString("en-CA", { timeZone: "Asia/Manila" }) : ""; }
   function manilaTime(ts) { return ts ? new Date(ts).toLocaleTimeString("en-PH", { timeZone: "Asia/Manila", hour: "numeric", minute: "2-digit" }) : ""; }
   function num(v) { return Number(v) || 0; }
+  function n0(v) { return num(v).toLocaleString("en-PH"); }
   function money(n) { return "₱" + num(n).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function plural(n, a, b) { return n + " " + (n === 1 ? a : (b || a + "s")); }
   function isVilla(r) { return r.stay_type === "overnight"; }
@@ -133,6 +138,7 @@
         return sb.from("booking_payments").select("*").in("booking_id", c).then(function (res) { if (res.error) throw res.error; return res.data || []; });
       })).then(function (parts) { return [].concat.apply([], parts).sort(function (a, b) { return a.created_at < b.created_at ? -1 : 1; }); });
     }
+    q = Promise.all([q, loadFolio(), loadRecon()]).then(function (r3) { return r3[0]; });
     q.then(function (rows) {
       rows = rows.filter(function (p) { return !p.test; });
       var missing = rows.map(function (p) { return p.booking_id; }).filter(function (id, i, a) { return id && !bookings[id] && a.indexOf(id) === i; });
@@ -179,7 +185,25 @@
   function stayText(r) { return isVilla(r) ? fmt(r.check_in, { month: "short", day: "numeric" }) + " → " + fmt(r.check_out, { month: "short", day: "numeric", year: "numeric" }) : fmt(r.check_in); }
   function live(r) { return ["declined", "expired", "inquiry"].indexOf(r.status) === -1; }
   function booked(r) { return r.status === "confirmed" || r.status === "completed"; }
-  function balanceOf(r) { return Math.max(0, num(r.total_amount) - num(r.amount_paid)); }
+  // v97: Cloudbeds folio per reservation (charges incl. taxes, payments) — the source of truth for villa stays
+  var folio = {}, folioAt = 0, recon = null;
+  function fol(r) { return r && isVilla(r) && r.cb_reservation_id ? folio[r.cb_reservation_id] : null; }
+  function done(r) { return String(r.check_out || r.check_in || "").slice(0, 10) <= todayStr(); }
+  function totalOf(r) { var f = fol(r); return f && num(f.charges) > 0 && done(r) ? num(f.charges) : num(r.total_amount); }
+  function paidOf(r) { var f = fol(r); return Math.max(num(r.amount_paid), f ? num(f.paid) : 0); }
+  function balanceOf(r) { return Math.max(0, totalOf(r) - paidOf(r)); }
+  function loadFolio() {
+    var want = {};
+    (D.rows() || []).forEach(function (r) { if (isVilla(r) && r.cb_reservation_id) want[r.cb_reservation_id] = 1; });
+    var ids = Object.keys(want).filter(function (id) { return Date.now() - folioAt > 5 * 60 * 1000 || !folio[id]; });
+    if (!ids.length) return Promise.resolve();
+    return Promise.all(chunk(ids, 250).map(function (c) {
+      return sb.rpc("cb_folio_totals", { p_rids: c }).then(function (res) { if (res.error) throw res.error; (res.data || []).forEach(function (x) { folio[x.rid] = x; }); });
+    })).then(function () { folioAt = Date.now(); }, function (e) { console.warn("cb_folio_totals", e); });
+  }
+  function loadRecon() {
+    return sb.rpc("acct_reconcile", { p_from: from, p_to: to }).then(function (res) { recon = res.error ? { error: res.error.message } : res.data; }, function (e) { recon = { error: String(e && e.message || e) }; });
+  }
   function dueOf(r) {
     if (!r.check_in) return "";
     var ci = String(r.check_in).slice(0, 10);
@@ -189,7 +213,7 @@
   function parts(r) {
     var rooms = num(r.room_total) + num(r.cabana_total), meals = num(r.meal_total), extras = num(r.add_on_total) + num(r.extra_bed_total) + num(r.pet_total);
     var disc = num(r.senior_discount) + num(r.online_discount) + num(r.code_discount) + num(r.discount_amount);
-    var total = num(r.total_amount);
+    var total = totalOf(r);
     var other = total - (rooms + meals + extras - disc);
     if (Math.abs(other) < 0.5) other = 0;
     return { rooms: rooms, meals: meals, extras: extras, disc: disc, other: other, total: total };
@@ -218,15 +242,15 @@
     var pend = pays.filter(function (p) { return p.status === "pending"; });
     var collected = ok.reduce(function (t, p) { return t + num(p.amount); }, 0);
     var toVerify = pend.reduce(function (t, p) { return t + num(p.amount); }, 0);
-    var open = (D.rows() || []).filter(function (r) { return live(r) && inKind(r) && num(r.total_amount) > 0 && balanceOf(r) >= 0.5 && num(r.amount_paid) > 0; });
+    var open = (D.rows() || []).filter(function (r) { return live(r) && inKind(r) && totalOf(r) > 0 && balanceOf(r) >= 0.5 && paidOf(r) > 0; });
     var today = todayStr();
     var owed = open.reduce(function (t, r) { return t + balanceOf(r); }, 0);
     var overdue = open.filter(function (r) { return dueOf(r) && dueOf(r) < today; });
     var stays = stayRows().filter(function (r) { return booked(r) && inKind(r); });
-    var bookedTotal = stays.reduce(function (t, r) { return t + num(r.total_amount); }, 0);
+    var bookedTotal = stays.reduce(function (t, r) { return t + totalOf(r); }, 0);
     // by stay date, money taken in Cloudbeds (front desk / OTA) counts too
     var cbExtra = basis === "stay" ? stayRows().filter(function (r) { return live(r) && inKind(r); })
-      .reduce(function (t, r) { return t + Math.max(0, num(r.amount_paid) - verifiedSum(r.id)); }, 0) : 0;
+      .reduce(function (t, r) { return t + Math.max(0, paidOf(r) - verifiedSum(r.id)); }, 0) : 0;
     var tiles = [
       ["Collected", money(collected + cbExtra), plural(ok.length, "verified payment") + (cbExtra ? " + " + money(cbExtra) + " recorded in Cloudbeds" : "")],
       ["To verify", money(toVerify), pend.length ? plural(pend.length, "proof") + " waiting" : "nothing waiting"],
@@ -294,10 +318,10 @@
   // ---- Receivables (as of today)
   function drawReceivables() {
     var today = todayStr();
-    var all = (D.rows() || []).filter(function (r) { return live(r) && inKind(r) && num(r.total_amount) > 0 && balanceOf(r) >= 0.5; });
+    var all = (D.rows() || []).filter(function (r) { return live(r) && inKind(r) && totalOf(r) > 0 && balanceOf(r) >= 0.5; });
     if (basis === "stay") all = all.filter(function (r) { var a = String(r.check_in || "").slice(0, 10); return a >= from && a <= to; });
     var cat = function (r) {
-      if (!(num(r.amount_paid) > 0)) return "unpaid";
+      if (!(paidOf(r) > 0)) return "unpaid";
       var due = dueOf(r);
       if (due && due < today) return "overdue";
       if (due && due <= addDays(today, 15)) return "soon";
@@ -315,12 +339,12 @@
     var rows = list.map(function (r) {
       var c = cat(r), due = dueOf(r), late = c === "overdue" ? Math.round((dd(today) - dd(due)) / 864e5) : 0;
       var dueTxt = c === "unpaid" ? "Awaiting first payment" : fmt(due) + (late ? " · " + plural(late, "day") + " late" : "");
-      tTot += num(r.total_amount); tPaid += num(r.amount_paid); tBal += balanceOf(r);
+      tTot += totalOf(r); tPaid += paidOf(r); tBal += balanceOf(r);
       var status = D.statusLabel ? D.statusLabel(r) : r.status;
       csv.push([c === "unpaid" ? "" : due, late || "", r.order_code, r.guest_name, typeShort(r), r.check_in, isVilla(r) ? r.check_out : "", status,
-        num(r.total_amount).toFixed(2), num(r.amount_paid).toFixed(2), balanceOf(r).toFixed(2), r.guest_phone || "", r.guest_email || "", r.cb_owned ? "Cloudbeds" : "Website/Staff"]);
+        totalOf(r).toFixed(2), paidOf(r).toFixed(2), balanceOf(r).toFixed(2), r.guest_phone || "", r.guest_email || "", r.cb_owned ? "Cloudbeds" : "Website/Staff"]);
       return '<tr class="acc-rc-' + c + '">' + td(esc(dueTxt), 0, c === "overdue" ? "cb-warn" : "") + td(codeLink(r, r.id)) + td(guestLink(r)) + td(esc(typeShort(r))) + td(esc(stayText(r))) +
-        td(esc(status) + (r.cb_owned ? '<span class="rel">recorded in Cloudbeds</span>' : "")) + td(esc(money(r.total_amount)), 1) + td(esc(money(r.amount_paid)), 1) +
+        td(esc(status) + (r.cb_owned ? '<span class="rel">recorded in Cloudbeds</span>' : "")) + td(esc(money(totalOf(r))), 1) + td(esc(money(paidOf(r))), 1) +
         td("<b>" + esc(money(balanceOf(r))) + "</b>", 1) + td('<span class="rel">' + esc(r.guest_phone || "") + "</span>") + "</tr>";
     });
     var foot = '<tr class="acc-total"><td colspan="6">Total' + (recFilter === "all" ? "" : " (this filter)") + "</td>" + td(esc(money(tTot)), 1) + td(esc(money(tPaid)), 1) + td(esc(money(tBal)), 1) + "<td></td></tr>";
@@ -329,6 +353,34 @@
       " Villa balances are due 15 days before check-in; day trips on the trip day. “Unpaid bookings” haven't paid anything yet and expire automatically if no payment comes in.</p>" +
       tableHtml(head, rows, foot);
     table = { name: "receivables", head: ["Due date", "Days late", "Booking #", "Guest", "Type", "Check-in / date", "Check-out", "Status", "Total", "Paid", "Balance", "Mobile", "Email", "Recorded in"], rows: csv };
+  }
+
+  // ---- v97: the same period the way /exec and Cloudbeds' Manager's Report count it
+  function reconHtml() {
+    if (!recon) return "";
+    if (recon.error) return '<p class="acc-note cb-warn">Couldn\'t load the /exec comparison: ' + esc(recon.error) + "</p>";
+    var R = recon, cas = num(R.casita_room) + num(R.casita_other);
+    var mine = { villas: 0, daytrip: 0 };
+    stayRows().filter(booked).forEach(function (r) { mine[isVilla(r) ? "villas" : "daytrip"] += totalOf(r); });
+    var showV = kind !== "daytrip", showD = kind !== "villas", showF = kind === "all";
+    var line = function (k, v, note) { return "<tr>" + td(k) + td(esc(money(v)), 1) + td('<span class="rel">' + note + "</span>") + "</tr>"; };
+    var rows = [];
+    if (showV) {
+      rows.push(line("Casitas · rooms", R.casita_room, n0(R.room_nights) + " room nights"));
+      rows.push(line("Casitas · meals, add-ons &amp; extras", R.casita_other, "incl. F&amp;B charged to rooms" + (num(R.fnb_room_net) ? " (" + esc(money(R.fnb_room_net)) + " net in StoreHub)" : "")));
+    }
+    if (showD) rows.push(line("Day trips", R.daytrip, plural(R.daytrip_bookings, "booking") + " · same as this tab"));
+    if (showF) rows.push(line("F&amp;B outlets (StoreHub)", R.fnb_outlets, "net of VAT &amp; service charge, excl. sales charged to rooms"));
+    var tot = (showV ? cas : 0) + (showD ? num(R.daytrip) : 0) + (showF ? num(R.fnb_outlets) : 0);
+    var foot = '<tr class="acc-total">' + td(kind === "all" ? "Total · equals /exec (live)" : "Total") + td(esc(money(tot)), 1) + td("") + "</tr>";
+    var sh = R.storehub_synced_at ? (Date.now() - new Date(R.storehub_synced_at).getTime()) / 36e5 : Infinity;
+    var warn = showF && sh > 36 ? '<p class="acc-note cb-warn">StoreHub was last imported ' + esc(fmt(String(R.storehub_last_day || ""))) + "; later F&amp;B sales are missing until StoreHub is signed in again.</p>" : "";
+    var diff = basis === "stay" && showV ? "<p class=\"acc-note\">Why the villa figures differ: the table above counts each stay on its arrival date, incl. VAT and fees (" + esc(money(mine.villas)) +
+      " for villas); Cloudbeds' Manager's Report and /exec count each night in the period, excl. taxes (" + esc(money(cas)) + "). Cancellation fees and deposits kept on cancelled bookings are in Cloudbeds' figure only.</p>" : "";
+    return '<h3 style="margin:22px 0 6px;font-size:1rem">Same period on /exec and Cloudbeds\' Manager\'s Report</h3>' +
+      '<p class="acc-note">Excl. taxes, counted per night (casitas) or per trip date (day trips); night audit through ' + esc(fmt(String(R.audited_through || ""))) +
+      (R.casita_forecast ? ", later nights are Cloudbeds' forecast" : "") + ".</p>" + warn +
+      tableHtml([{ t: "Line" }, { t: "Amount", n: 1 }, { t: "" }], rows, foot) + diff;
   }
 
   // ---- Revenue summary
@@ -341,7 +393,7 @@
       stays.forEach(function (r) {
         var b = B(bucketOf(String(r.check_in).slice(0, 10))), x = parts(r);
         b.n++; b.g += pax(r); b.rooms += x.rooms; b.meals += x.meals; b.extras += x.extras; b.disc += x.disc; b.other += x.other; b.total += x.total;
-        b.paid += num(r.amount_paid); b.bal += balanceOf(r);
+        b.paid += paidOf(r); b.bal += balanceOf(r);
       });
       order.sort();
       T = B("__t"); order.pop();
@@ -358,10 +410,10 @@
         td(T.disc ? "−" + esc(money(T.disc)) : "—", 1) + td(T.other ? esc(money(T.other)) : "—", 1) + td(esc(money(T.total)), 1) + td(esc(money(T.paid)), 1) + td(esc(money(T.bal)), 1) + "</tr>";
       table = { name: "revenue-by-stay-date", head: [order[0] && order[0].length === 7 ? "Month" : "Arrival date", "Bookings", "Guests", "Rooms / cabanas", "Meals", "Add-ons & extras", "Discounts", "Other / Cloudbeds", "Booked total", "Collected", "Balance"], rows: csv };
       $("accBody").innerHTML = '<p class="acc-note">Confirmed and completed bookings, by arrival date (a villa stay counts on its check-in day). Discounts = senior/PWD, online and code discounts. ' +
-        "“Other / Cloudbeds” is the part of a booking total not split into rooms, meals and extras — mostly bookings made in Cloudbeds. Collected includes payments recorded in Cloudbeds.</p>" + tableHtml(head, rows, foot);
+        "“Other / Cloudbeds” is the part of a booking total not split into rooms, meals and extras — mostly bookings made in Cloudbeds. For finished villa stays the total is Cloudbeds' posted folio (incl. taxes and on-site extras), and Collected includes payments posted in Cloudbeds.</p>" + tableHtml(head, rows, foot) + reconHtml(T);
       return;
     }
-    // by payment date: money in, per method
+    // by payment date: money in, per method (the /exec comparison is shown below the table)
     pays.forEach(function (p) {
       if (p.status === "rejected") return;
       var b = B(bucketOf(manilaDay(p.created_at)));
@@ -384,7 +436,7 @@
     });
     foot = '<tr class="acc-total">' + td("Total") + td(T.cnt, 1) + used.map(function (g) { return td(esc(money(T.m[g] || 0)), 1); }).join("") + td(esc(money(T.total)), 1) + td(T.pend ? esc(money(T.pend)) : "—", 1) + "</tr>";
     table = { name: "collections-by-payment-date", head: [order[0] && order[0].length === 7 ? "Month" : "Date", "Payments"].concat(used, ["Total collected", "To verify"]), rows: csv };
-    $("accBody").innerHTML = '<p class="acc-note">Verified money received, by the day it was paid (Manila time) and how. “To verify” = guest-uploaded proofs not yet checked against the bank.</p>' + tableHtml(head, rows, foot);
+    $("accBody").innerHTML = '<p class="acc-note">Verified money received, by the day it was paid (Manila time) and how. “To verify” = guest-uploaded proofs not yet checked against the bank.</p>' + tableHtml(head, rows, foot) + reconHtml();
   }
 
   // ---------------------------------------------------------------- export
