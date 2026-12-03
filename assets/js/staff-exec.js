@@ -10,7 +10,11 @@
 //     bookings were blocked
 //   • A plain-language executive summary at the top: who's on the site right
 //     now, then insights about the chosen date range
-// Data: site_live() and site_sales() (booking-v58), site_insights() (v44).
+//   • Market segments (v96): casita revenue by Cloudbeds source segment, plus
+//     day trips by package and booking channel — this year, this month, the
+//     next 90 days or the last 12 months
+// Data: site_live() and site_sales() (booking-v58), site_insights() (v44),
+//       market_segments() (v96).
 // Shown only to EXEC_STAFF accounts, who land on it when they sign in.
 // =============================================================================
 (function () {
@@ -138,12 +142,19 @@
     '<div class="ex-card"><div class="ex-card-h"><h4>Landing pages</h4></div><div id="exLanding"></div></div></div>' +
     '<div class="ex-grid2"><div class="ex-card"><div class="ex-card-h"><h4>Devices</h4></div><div id="exDevices"></div></div>' +
     '<div class="ex-card"><div class="ex-card-h"><h4>Why bookings were blocked</h4></div><div id="exBlocked"></div></div></div>' +
+    '<div class="ex-card" id="msCard"><div class="ex-card-h"><h4>Market segments <small>casitas · from Cloudbeds</small></h4>' +
+    '<div class="sum-seg" id="msPer"><button type="button" data-ms="year">This year</button><button type="button" data-ms="month">This month</button><button type="button" data-ms="next90">Next 90 days</button><button type="button" data-ms="last12">Last 12 months</button></div></div>' +
+    '<div id="msBody"><p class="ex-empty">Loading…</p></div></div>' +
     '<div class="ex-card"><div class="ex-card-h"><h4>Latest website bookings</h4><span class="muted">made by guests on the website</span></div><div id="exRecent"></div></div>' +
     '<p class="ex-foot">Visits are counted by the site\'s own privacy-friendly tracking (no cookies; “Do Not Track” browsers and staff pages aren\'t counted) since Nov 6, 2026. ' +
     'A visit = one browser, 30 minutes of activity. Website bookings = made by guests on the website (not staff or Cloudbeds). Times are Manila time.</p>';
   dashScreen.insertBefore(el, dashScreen.firstChild);
 
   el.addEventListener("click", function (e) {
+    var mb = e.target.closest("[data-ms]");
+    if (mb) { msPer = mb.getAttribute("data-ms"); store("vbr.msPer", msPer); msData = null; drawSeg(); loadSeg(); return; }
+    var mr = e.target.closest("tr.ms-row");
+    if (mr) { var k = mr.getAttribute("data-k"), op = mr.classList.toggle("open"); Array.prototype.forEach.call(el.querySelectorAll('tr.ms-sub[data-mp="' + k + '"]'), function (r) { r.hidden = !op; }); return; }
     var b = e.target.closest("[data-p]");
     if (b) {
       period = b.getAttribute("data-p"); store("vbr.exPeriod", period);
@@ -241,6 +252,101 @@
           return '<td class="num">' + v + "</td>";
         }).join("") + "</tr>";
       }).join("") + "</tbody></table>";
+  }
+
+
+  // ---------------------------------------------------------------- v96: market segments
+  var msPer = store("vbr.msPer") || "year", msData = null, msErr = "", msBusy = false;
+  if (["year", "month", "next90", "last12"].indexOf(msPer) === -1) msPer = "year";
+  // colours follow the segment (never its rank); smaller segments share "All other"
+  var MS_SLOT = { "Website (direct)": 1, "OTAs": 2, "Corporate": 3, "Reservations office": 4, "Weddings & events": 5, "Returning guests": 6 };
+  function msSlot(n) { return MS_SLOT[n] || 0; }
+  (function () {
+    var st = document.createElement("style");
+    st.textContent =
+      "#exView{--ms1:#257de0;--ms2:#f47230;--ms3:#00b894;--ms4:#f2a600;--ms5:#ee7fac;--ms6:#6a4ce2;--ms0:#9a948a}" +
+      "@media (prefers-color-scheme: dark){:root:not([data-theme=\"light\"]) #exView{--ms1:#338ced;--ms2:#e76624;--ms3:#00a888;--ms4:#d28e05;--ms5:#e24d8b;--ms6:#9887ef;--ms0:#77716a}}" +
+      ":root[data-theme=\"dark\"] #exView{--ms1:#338ced;--ms2:#e76624;--ms3:#00a888;--ms4:#d28e05;--ms5:#e24d8b;--ms6:#9887ef;--ms0:#77716a}" +
+      "#msCard .ex-card-h{flex-wrap:wrap;gap:8px}#msPer{max-width:100%;overflow-x:auto}#msPer button{white-space:nowrap;padding:5px 10px}" +
+      ".ms-c0{background:var(--ms0)}.ms-c1{background:var(--ms1)}.ms-c2{background:var(--ms2)}.ms-c3{background:var(--ms3)}.ms-c4{background:var(--ms4)}.ms-c5{background:var(--ms5)}.ms-c6{background:var(--ms6)}" +
+      ".ms-bar{display:flex;height:16px;border-radius:6px;overflow:hidden;gap:2px;margin:10px 0 8px}.ms-bar i{display:block;height:100%}" +
+      ".ms-leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.76rem;color:var(--ink-soft);margin-bottom:10px}.ms-leg span{display:inline-flex;align-items:center;gap:6px}" +
+      ".ms-sw{display:inline-block;width:10px;height:10px;border-radius:3px;flex:none}" +
+      ".ms-notes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:6px 0 12px;font-size:.8rem;line-height:1.5;color:var(--ink-soft)}.ms-notes div{border-left:2px solid var(--line);padding-left:10px}.ms-notes b{color:var(--ink)}" +
+      "@media (max-width:760px){.ms-notes{grid-template-columns:1fr}}" +
+      "tr.ms-row{cursor:pointer}tr.ms-row td:first-child{font-weight:700;white-space:nowrap}tr.ms-row td:first-child .ms-sw{margin-right:7px;vertical-align:-1px}" +
+      "tr.ms-row td:first-child:after{content:\" ▸\";color:var(--ink-soft);font-weight:400}tr.ms-row.open td:first-child:after{content:\" ▾\"}" +
+      "tr.ms-sub td{font-size:.74rem;color:var(--ink-soft)}tr.ms-sub td:first-child{padding-left:26px}" +
+      ".ms-dt{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}@media (max-width:760px){.ms-dt{grid-template-columns:1fr}}" +
+      ".ms-dt h5{margin:0 0 6px;font-size:.78rem}";
+    document.head.appendChild(st);
+  })();
+  function msRange() {
+    var t = todayStr(), y = t.slice(0, 4);
+    if (msPer === "month") { var d = new Date(t.slice(0, 8) + "01T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() + 1); d.setUTCDate(0); return { from: t.slice(0, 8) + "01", to: d.toISOString().slice(0, 10), name: "This month" }; }
+    if (msPer === "next90") return { from: t, to: addDays(t, 89), name: "Next 90 days" };
+    if (msPer === "last12") return { from: addDays(t, -364), to: t, name: "Last 12 months" };
+    return { from: y + "-01-01", to: y + "-12-31", name: y };
+  }
+  function loadSeg() {
+    if (!shown || msBusy) return;
+    msBusy = true;
+    var r = msRange(), key = r.from + "|" + r.to;
+    sb.rpc("market_segments", { p_from: r.from, p_to: r.to }).then(function (res) {
+      msBusy = false;
+      var now = msRange(); if (now.from + "|" + now.to !== key) { loadSeg(); return; }
+      if (res.error) { msErr = res.error.message; drawSeg(); return; }
+      msErr = ""; msData = res.data; drawSeg();
+    }, function (e) { msBusy = false; msErr = String(e && e.message || e); drawSeg(); });
+  }
+  function drawSeg() {
+    if (!shown) return;
+    Array.prototype.forEach.call(document.querySelectorAll("#msPer button"), function (b) { b.classList.toggle("on", b.getAttribute("data-ms") === msPer); });
+    var box = $("msBody"); if (!box) return;
+    if (msErr) { box.innerHTML = '<p class="ex-empty">Couldn\'t load segments: ' + esc(msErr) + "</p>"; return; }
+    if (!msData) { box.innerHTML = '<p class="ex-empty">Loading…</p>'; return; }
+    var C = msData.casitas || {}, segs = (C.segments || []).filter(function (g) { return num(g.revenue) > 0 || num(g.room_nights) > 0; });
+    var tot = num(C.total_revenue) || 1, rn = num(C.total_room_nights) || 1, r = msRange();
+    var html = "";
+    if (!segs.length) html += '<p class="ex-empty">No casita nights in this period.</p>';
+    else {
+      var groups = [], rest = 0, restNames = [];
+      segs.forEach(function (g) { if (msSlot(g.segment)) groups.push([msSlot(g.segment), g.segment, num(g.revenue)]); else { rest += num(g.revenue); restNames.push(g.segment); } });
+      if (rest > 0) groups.push([0, "All other", rest]);
+      html += '<p class="muted" style="margin:4px 0 0;font-size:.78rem">' + esc(r.name) + " · " + esc(fmtDay(r.from)) + " – " + esc(fmtDay(r.to, { month: "short", day: "numeric", year: "numeric" })) +
+        " · " + moneyShort(tot) + " casita revenue (rooms + meals &amp; extras), " + n0(rn) + " room nights. Folio figures through the last night audit" +
+        (msData.audited_through ? " (" + esc(fmtDay(msData.audited_through)) + ")" : "") + ", then what's on the books (room charges only until a night is audited).</p>";
+      html += '<div class="ms-bar">' + groups.map(function (g) { return '<i class="ms-c' + g[0] + '" style="flex:' + (g[2] / tot) + ' 0 0" title="' + esc(g[1]) + ": " + money(g[2]) + " (" + pct(g[2], tot) + '%)"></i>'; }).join("") + "</div>";
+      html += '<div class="ms-leg">' + groups.map(function (g) { return '<span><i class="ms-sw ms-c' + g[0] + '"></i>' + esc(g[0] ? g[1] : "All other (" + restNames.join(", ") + ")") + " · " + pct(g[2], tot) + "%</span>"; }).join("") + "</div>";
+      var paying = segs.filter(function (g) { return g.segment !== "House use" && num(g.room_nights) >= 10 && g.adr != null; });
+      var hi = paying.slice().sort(function (a, b) { return b.adr - a.adr; })[0], lo = paying.slice().sort(function (a, b) { return a.adr - b.adr; })[0];
+      var lead = segs.filter(function (g) { return g.segment !== "House use" && g.avg_lead != null && num(g.arrivals) >= 10; }).sort(function (a, b) { return a.avg_lead - b.avg_lead; });
+      var cx = segs.filter(function (g) { return g.cancel_rate != null && num(g.arrivals) + num(g.cancelled) >= 10; }).sort(function (a, b) { return b.cancel_rate - a.cancel_rate; })[0];
+      var direct = segs.filter(function (g) { return /Website|Reservations office|Walk-in|Returning/.test(g.segment); }).reduce(function (a, g) { return a + num(g.revenue); }, 0);
+      var ota = segs.filter(function (g) { return g.segment === "OTAs"; })[0];
+      html += '<div class="ms-notes">' +
+        "<div><b>" + pct(direct, tot) + "% direct</b> (website, reservations office, walk-ins, returning guests)" + (ota ? "; <b>OTAs " + pct(ota.revenue, tot) + "%</b> before commission." : ".") + "</div>" +
+        (hi && lo && hi !== lo ? "<div><b>" + esc(hi.segment) + "</b> has the highest ADR (" + money(hi.adr) + "), <b>" + esc(lo.segment) + "</b> the lowest (" + money(lo.adr) + ").</div>" : "<div></div>") +
+        (lead.length > 1 ? "<div><b>" + esc(lead[lead.length - 1].segment) + "</b> books furthest ahead (" + lead[lead.length - 1].avg_lead + " days), <b>" + esc(lead[0].segment) + "</b> latest (" + lead[0].avg_lead + " days)" +
+          (cx ? "; <b>" + esc(cx.segment) + "</b> cancels most (" + cx.cancel_rate + "%)" : "") + ".</div>" : "<div></div>") + "</div>";
+      html += '<div class="ex-twrap" style="overflow-x:auto"><table class="ex-t"><thead><tr><th>Segment</th><th class="num">Revenue</th><th class="num">Share</th><th class="num">Room nights</th><th class="num">ADR</th><th class="num">All-in / night</th><th class="num">Avg stay</th><th class="num">Lead time</th><th class="num">Cancelled</th></tr></thead><tbody>' +
+        segs.map(function (g, k) {
+          return '<tr class="ms-row" data-k="' + k + '"><td><i class="ms-sw ms-c' + msSlot(g.segment) + '"></i>' + esc(g.segment) + '</td><td class="num">' + money(g.revenue) + '</td><td class="num">' + pct(g.revenue, tot) + '%</td><td class="num">' + n0(g.room_nights) +
+            '</td><td class="num">' + (g.adr != null ? money(g.adr) : "—") + '</td><td class="num">' + (g.rev_per_night != null ? money(g.rev_per_night) : "—") + '</td><td class="num">' + (g.avg_los != null ? g.avg_los + " n" : "—") +
+            '</td><td class="num">' + (g.avg_lead != null ? g.avg_lead + " d" : "—") + '</td><td class="num">' + (g.cancel_rate != null ? g.cancel_rate + "% (" + g.cancelled + ")" : "—") + "</td></tr>" +
+            (g.sources || []).map(function (s2) {
+              return '<tr class="ms-sub" data-mp="' + k + '" hidden><td>' + esc(s2.source) + '</td><td class="num">' + money(s2.revenue) + '</td><td class="num">' + pct(s2.revenue, tot) + '%</td><td class="num">' + n0(s2.room_nights) + '</td><td class="num">' + (s2.adr != null ? money(s2.adr) : "—") +
+                '</td><td></td><td class="num">' + (s2.avg_los != null ? s2.avg_los + " n" : "—") + '</td><td class="num">' + (s2.avg_lead != null ? s2.avg_lead + " d" : "—") + '</td><td class="num">' + n0(s2.cancelled) + "</td></tr>";
+            }).join("");
+        }).join("") + "</tbody></table></div>";
+    }
+    var D = msData.daytrips || {};
+    if (num(D.bookings)) {
+      var dtCols = function (label) { return [{ t: label, key: "segment" }, { t: "Revenue", key: "revenue", fmt: function (x) { return money(x.revenue); } }, { t: "Share", key: "revenue", fmt: function (x) { return pct(x.revenue, D.total_revenue) + "%"; } }, { t: "Bookings", key: "bookings", fmt: function (x) { return n0(x.bookings); } }, { t: "Guests", key: "guests", fmt: function (x) { return n0(x.guests); } }]; };
+      html += '<div class="ms-dt"><div><h5>Day trips by package <span class="muted">· ' + moneyShort(D.total_revenue) + ", " + plural(D.bookings, "booking") + "</span></h5>" + barTable(D.by_type || [], dtCols("Package")) + "</div>" +
+        '<div><h5>Day trips by booking channel</h5>' + barTable(D.by_channel || [], dtCols("Channel")) + "</div></div>";
+    }
+    box.innerHTML = html;
   }
 
   // ---------------------------------------------------------------- data
@@ -449,15 +555,15 @@
   var tLive = null, tPer = null, tTick = null;
   function start() {
     stop();
-    loadLive(); loadPeriod();
+    loadLive(); loadPeriod(); loadSeg();
     tLive = setInterval(loadLive, 15000);
-    tPer = setInterval(function () { if (!document.hidden) loadPeriod(); }, 120000);
+    tPer = setInterval(function () { if (!document.hidden) { loadPeriod(); loadSeg(); } }, 120000);
     tTick = setInterval(tickUpdated, 1000);
   }
   function stop() { clearInterval(tLive); clearInterval(tPer); clearInterval(tTick); tLive = tPer = tTick = null; }
   document.addEventListener("visibilitychange", function () { if (shown && !document.hidden) loadLive(); });
   var rz = null;
-  window.addEventListener("resize", function () { if (!shown) return; clearTimeout(rz); rz = setTimeout(function () { drawLive(); drawPeriod(); }, 200); });
+  window.addEventListener("resize", function () { if (!shown) return; clearTimeout(rz); rz = setTimeout(function () { drawLive(); drawPeriod(); drawSeg(); }, 200); });
 
   // ---------------------------------------------------------------- executive accounts
   var exDone = false;
