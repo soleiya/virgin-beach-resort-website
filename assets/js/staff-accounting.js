@@ -138,7 +138,8 @@
         return sb.from("booking_payments").select("*").in("booking_id", c).then(function (res) { if (res.error) throw res.error; return res.data || []; });
       })).then(function (parts) { return [].concat.apply([], parts).sort(function (a, b) { return a.created_at < b.created_at ? -1 : 1; }); });
     }
-    q = Promise.all([q, loadFolio(), loadRecon()]).then(function (r3) { return r3[0]; });
+    recon = null;
+    q = Promise.all([q, loadFolio(), loadRecon(my)]).then(function (r3) { return r3[0]; });
     q.then(function (rows) {
       rows = rows.filter(function (p) { return !p.test; });
       var missing = rows.map(function (p) { return p.booking_id; }).filter(function (id, i, a) { return id && !bookings[id] && a.indexOf(id) === i; });
@@ -207,8 +208,10 @@
       return sb.rpc("cb_folio_totals", { p_rids: c }).then(function (res) { if (res.error) throw res.error; (res.data || []).forEach(function (x) { folio[x.rid] = x; }); });
     })).then(function () { folioAt = Date.now(); }, function (e) { console.warn("cb_folio_totals", e); });
   }
-  function loadRecon() {
-    return sb.rpc("acct_reconcile", { p_from: from, p_to: to }).then(function (res) { recon = res.error ? { error: res.error.message } : res.data; }, function (e) { recon = { error: String(e && e.message || e) }; });
+  function loadRecon(tok) {
+    // only the latest request may set it (the period can change while one is in flight)
+    return sb.rpc("acct_reconcile", { p_from: from, p_to: to }).then(function (res) { if (tok === loading) recon = res.error ? { error: res.error.message } : res.data; },
+      function (e) { if (tok === loading) recon = { error: String(e && e.message || e) }; });
   }
   function dueOf(r) {
     if (!r.check_in) return "";
