@@ -1523,7 +1523,7 @@ html = """<!doctype html>
     <h2 id="payTitle">Payments</h2>
     <p id="paySub" style="color:var(--ink-soft); font-size:0.85rem; margin:-10px 0 16px;"></p>
     <div id="paySummary" class="pay-summary"></div>
-    <p class="field-hint" style="margin:6px 0 14px;">Guests pay <b>50% or 100% within 24 hours</b> to secure the booking; the <b>balance is due 15 days before arrival</b> (bookings made within 14 days pay 100%). Check each upload against the bank, then <b>Verify</b> it &mdash; the first verified payment confirms the booking and emails the confirmation; the one that completes the total emails &ldquo;fully paid&rdquo;.</p>
+    <p class="field-hint" style="margin:6px 0 14px;">Guests pay <b>the full amount within 24 hours</b> to secure the booking (full payment only since Nov 12, 2026). Older bookings that paid 50% still owe the <b>balance 15 days before arrival</b>. Check each upload against the bank, then <b>Verify</b> it &mdash; the first verified payment confirms the booking and emails the confirmation; the one that completes the total emails &ldquo;fully paid&rdquo;.</p>
     <div class="log-scroll">
       <table class="log-table pay-table">
         <thead><tr><th>When</th><th>What</th><th class="num">Amount</th><th>Proof</th><th>Status</th><th></th></tr></thead>
@@ -1722,8 +1722,8 @@ html = """<!doctype html>
     </ul>
     <h3>Villas &mdash; booked 15 or more days before arrival</h3>
     <ul>
-      <li>Pay at least 50% within <b>24 hours</b> (reminder 6 hours before). Unpaid at 24 h &rarr; cancelled automatically, casita released, guest emailed.</li>
-      <li>Balance due <b>15 days before arrival</b> &mdash; reminder 3 days before, overdue alert to staff the day after. Not cancelled automatically.</li>
+      <li>Pay <b>in full</b> within <b>24 hours</b> (reminder 6 hours before). Unpaid at 24 h &rarr; cancelled automatically, casita released, guest emailed.</li>
+      <li>Older bookings that paid 50% before Nov 12, 2026: balance due <b>15 days before arrival</b> &mdash; reminder 3 days before, overdue alert to staff the day after. Not cancelled automatically.</li>
     </ul>
     <h3>Villas &mdash; booked 14 days or less before arrival</h3>
     <ul>

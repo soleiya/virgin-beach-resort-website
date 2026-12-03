@@ -103,7 +103,7 @@ PRIVACY_BODY = f"""
 """
 
 
-TERMS_UPDATED = "November 6, 2026"
+TERMS_UPDATED = "December 3, 2026"
 
 TERMS_BODY = f"""
 <style>.legal h3{{margin-top:34px}} .legal li{{color:inherit;margin-bottom:6px}} .legal ul{{color:var(--ink-soft, inherit)}} .legal .rate-table{{margin:12px 0 4px}}</style>
@@ -119,8 +119,8 @@ TERMS_BODY = f"""
 
     <h3>1. Booking and payment</h3>
     <ul>
-      <li>Your booking is held for 24 hours while you pay. Pay at least 50%, or the full amount, online by card, GCash, Maya, QR Ph and more, through our payment partner Xendit.</li>
-      <li>The balance is due 15 days before arrival. Bookings made 14 days or less before arrival are paid in full. Full payment guarantees your reservation.</li>
+      <li>Your booking is held for 24 hours while you pay. Pay the full amount online by card, GCash, Maya, QR Ph and more, through our payment partner Xendit.</li>
+      <li>Full payment is required to guarantee your reservation.</li>
       <li>If no payment is received in time, the booking is cancelled and the dates are released.</li>
       <li>At the resort, incidental charges are settled at check-out in cash, or by credit or debit card. We don&rsquo;t accept cheques or bank transfers on-site.</li>
       <li>Rates may change without prior notice; the rate on your confirmed booking is the one you pay.</li>

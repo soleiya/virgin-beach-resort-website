@@ -69,7 +69,7 @@ body = f"""
     <h2>Book in minutes</h2>
     <ol class="steps-4 steps-3">
       <li><b>Pick your date</b><span>Choose a casita or your cabanas &mdash; the price shows right away.</span></li>
-      <li><b>Pay online</b><span>Pay 50% or the full amount by GCash, Maya, card and more.</span></li>
+      <li><b>Pay online</b><span>Pay in full by GCash, Maya, card and more.</span></li>
       <li><b>You&rsquo;re booked</b><span>Your confirmation lands in your inbox. See you at the beach!</span></li>
     </ol>
   </div>

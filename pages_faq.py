@@ -17,8 +17,8 @@ before_stay = [
     ("How long is the drive from Metro Manila?",
      "<p>The travel time by car is normally 3 hours from Metro Manila, depending on traffic and road conditions.</p>"),
     ("What payment methods do you accept?",
-     "<p>To secure your booking, pay at least 50% &mdash; or the full amount &mdash; within 24 hours of booking. "
-     "The balance is due 15 days before arrival; bookings made 14 days or less before arrival are paid in full. Full payment guarantees your reservation.</p>"
+     "<p>To secure your booking, pay the full amount within 24 hours of booking. Full payment guarantees your reservation; "
+     "unpaid overnight bookings are cancelled automatically and the casita released.</p>"
      "<p>Pay online right after booking, or later with the button in your quotation email &mdash; by card, GCash, Maya, QR Ph and more, through our secure payment partner Xendit. "
      "Your booking is confirmed as soon as the payment goes through. Prefer to arrange payment with our team? Call +63 917 792 0712 or email reservations@virginbeachresort.com. "
      "Have a discount code? Enter it when you book on our website.</p>"
@@ -30,7 +30,7 @@ before_stay = [
     ("How do cabanas work for a day trip?",
      "<p>When you book a day trip, you choose how many Dining Cabanas (up to 10 persons) and Lounge Cabanas (up to 4 persons) you need.</p>"),
     ("Can I get an early check-in or late check-out?",
-     "<p>We accommodate early check-in or late check-out options subject to room availability. Early check-in can commence from 9:00 AM onwards, "
+     "<p>We accommodate early check-in or late check-out options subject to room availability. Early check-in can commence from 10:00 AM onwards, "
      "with an hourly charge of &#8369;750. Late check-out is permissible until 3:00 PM, also with an hourly charge of &#8369;750. Staying beyond "
      "3:00 PM will incur charges equivalent to another night's stay. If you wish to avail of these options, please feel free to inquire with our "
      "Front Office.</p>"),
@@ -75,7 +75,7 @@ dining = [
     ("What are your dining hours?",
      "<p>The Pavilion is open from 7:00 AM to 10:00 PM. Dining hours are as follows:</p>"
      "<table class='rate-table'><tbody>"
-     "<tr><td>Breakfast</td><td class='num'>7:00 AM &ndash; 9:00 AM</td></tr>"
+     "<tr><td>Breakfast</td><td class='num'>7:00 AM &ndash; 10:00 AM</td></tr>"
      "<tr><td>Lunch</td><td class='num'>12:00 PM &ndash; 2:00 PM</td></tr>"
      "<tr><td>Dinner</td><td class='num'>7:00 PM &ndash; 9:00 PM</td></tr>"
      "</tbody></table>"),
@@ -105,11 +105,11 @@ general = [
      "<p>At the moment, these rooms are not available. However, we do our best to accommodate PWD guests by offering them our most accessible "
      "rooms. Kindly inform our reservations office or front office if you are traveling with a PWD guest.</p>"),
     ("Do you have quarters for drivers and bodyguards?",
-     "<p>Quarters are available for &#8369;1,825.00 per person per night, inclusive of mattress and bedding with plated breakfast, lunch, and "
-     "dinner.</p>"),
+     "<p>Quarters are available for &#8369;1,825.00 per person per night (&#8369;1,000 for accommodation plus &#8369;825 for meals), inclusive of "
+     "mattress and bedding with breakfast, lunch, and dinner. On day trips, meals for drivers, bodyguards and nannies are &#8369;250 per meal.</p>"),
     ("Are extra person charges available?",
      "<p>Guests may only add up to 1 additional guest in our Deluxe Double Queen, Sunrise, Louver-Window, and Bamboo Casitas, regardless of age. "
-     "An extra person charge with a mattress will apply, along with full board meals. See our Terms &amp; Conditions for more information.</p>"),
+     "An extra person charge of &#8369;1,500 per night (floor mattress) will apply, along with full board meals. Maximum five guests per casita. See our Terms &amp; Conditions for more information.</p>"),
     ("Is Wi-Fi available?",
      "<p>Complimentary Wi-Fi is available for our overnight and day tour guests at The Pavilion.</p>"),
     ("What is your pet policy?",

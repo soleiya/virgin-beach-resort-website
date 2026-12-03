@@ -286,7 +286,7 @@ day_body = """
   <div class="wrap" style="max-width:560px; margin:0 auto;">
     <span class="eyebrow">Already booked?</span>
     <h2>Pay for your booking</h2>
-    <p class="prose mx-auto mt-lg">Pay your down payment or balance online &mdash; card, GCash, Maya and more &mdash; with the Booking ID from your quotation email, and upload any Senior / PWD IDs or pet vaccination cards.</p>
+    <p class="prose mx-auto mt-lg">Pay for your booking online &mdash; card, GCash, Maya and more &mdash; with the Booking ID from your quotation email, and upload any Senior / PWD IDs or pet vaccination cards.</p>
     <a class="btn btn-ghost mt-lg" href="../pay/index.html">Pay online</a>
   </div>
 </section>
